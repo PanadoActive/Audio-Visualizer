@@ -3,14 +3,101 @@
 <head>
     <meta charset="UTF-8">
     <title>Audio Visualizer</title>
+    <style>
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            background: #543020;
+        }
+        #stage {
+            position: relative;
+            width: min(100vw, 100vh * 1400 / 644);
+            aspect-ratio: 1400 / 644;
+            background: url("background.gif") center / 100% 100%;
+            image-rendering: pixelated;
+        }
+        #stage > * { position: absolute; box-sizing: border-box; }
+        #canvas { left: 79%; top: 25%; width: 20%; height: 54% }
+        #audio { left: 79.5%; top: 82%; width: 19% }
+        #file { left: 28%; top: 89%; width: 15%; color: white; }
+        #logo-gif { left: 86%; top: 46%; width: 6%; }
+    </style>
 </head>
 <body>
-    <input type="file" id="file" accept="audio/*">
-    <audio id="audio" controls></audio>
-    <canvas id="canvas" width="800" height="300"></canvas>
+    <div id="stage">
+        <img id="logo-gif" src="logoaudioREM.gif">
+        <input type="file" id="file" accept="audio/*">
+        <audio id="audio" controls></audio>
+        <canvas id="canvas" width="280" height="348"></canvas>
+    </div>
 
     <script>
         // javascript goes here later!
+        const file = document.getElementById("file"); // file uploader
+        const audio = document.getElementById("audio"); // you play audio through this
+        const canvas = document.getElementById("canvas"); // the tag we draw our visualizer to
+        const ctx = canvas.getContext("2d"); // allows us to draw to the canvas
+        file.onchange = () => { // makes the function run whenever you upload a file
+            if (!file.files.length) return; // only run if a file was selected
+
+            audio.src = URL.createObjectURL(file.files[0]); // turn your audio into usable data for your script
+        };
+        let audioCtx; // lets us interact with the browser's audio
+        let analyzer; // the audio analyzer!
+        let data; // frequency data
+        audio.onplay = () => { // upon playing the song
+            if (!audioCtx) { // make sure everything is only initialized once
+                audioCtx = new AudioContext(); // if the browser-audio connection doesn't exist, create it!
+
+                const source = audioCtx.createMediaElementSource(audio); // audio source
+                analyzer = audioCtx.createAnalyser();
+
+                source.connect(analyzer); // connect analyzer to the audio 
+                analyzer.connect(audioCtx.destination); // send to your speakers
+
+                analyzer.fftSize = 256; // scary fast fourier transform, the math that lets this happen
+
+                analyzer.smoothingTimeConstant = 0.5;
+
+                data = new Uint8Array(analyzer.frequencyBinCount); // array of frequencies!
+
+                draw();
+            }
+
+            audioCtx.resume();
+        };
+
+        const particles = Array.from({ length: 100 }, () => ({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            vx: Math.random() * 2 - 1,
+            vy: Math.random() * 2 - 1
+        }));
+
+        function draw() { // define a function called 'draw'
+            analyzer.getByteFrequencyData(data);
+            ctx.clearRect(0, 0, canvas.width, canvas.height); // clear any other shapes
+
+            // average of the 8 lowest bins, scaled to 0-1
+            const bass = data.slice(0,8).reduce((a,b) => a + b, 0) / 8 / 255;
+
+            for (const p of particles) {
+                p.x += p.vx * (1 + bass * 6);
+                p.y += p.vy * (1 + bass * 6);
+
+                // bounce off the edges
+                if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+                if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 2 + bass * 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            requestAnimationFrame(draw);
+        }
     </script>
 </body>
 </html>
